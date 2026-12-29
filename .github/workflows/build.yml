@@ -78,6 +78,11 @@ jobs:
           base64 -d signing/upload-keystore.jks.b64 > signing/upload-keystore.jks
           cp signing/keystore.properties keystore.properties
           chmod 600 signing/upload-keystore.jks keystore.properties
+          find . -path './.git' -prune -o -name '*.b64' -type f -exec rm -f {} +
+          if find . -path './.git' -prune -o -name '*.b64' -print | grep -q .; then
+            echo 'Residual .b64 file found after restore.'
+            exit 1
+          fi
 
       - name: Build release APK and AAB
         run: gradle :app:assembleRelease :app:bundleRelease --no-daemon
@@ -96,6 +101,13 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "release-out/invest-assistant-${version}.apk" > /tmp/badging.log
           grep -q "package: name='com.hs33.investassistant'" /tmp/badging.log
           grep -q "versionName='${version}'" /tmp/badging.log
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree "release-out/invest-assistant-${version}.apk" --file AndroidManifest.xml > /tmp/manifest.log
+          grep -q 'com.google.android.gms.ads.APPLICATION_ID' /tmp/manifest.log
+          grep -q 'ca-app-pub-2585881738799653~7102376490' /tmp/manifest.log
+          if find . -path './.git' -prune -o -name '*.b64' -print | grep -q .; then
+            echo 'Residual .b64 file found before release.'
+            exit 1
+          fi
           jarsigner -verify "release-out/invest-assistant-${version}.aab" > /tmp/jarsigner.log 2>&1
           grep -q 'jar verified' /tmp/jarsigner.log
           sha256sum "release-out/invest-assistant-${version}.apk" "release-out/invest-assistant-${version}.aab"
